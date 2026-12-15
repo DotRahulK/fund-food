@@ -11,6 +11,10 @@ input,button{font:inherit;color:inherit;border:2px solid #302017;border-radius:1
 input{font:bold 32px system-ui;margin:10px 0}button{cursor:pointer;font-weight:700;background:#ffda81}
 div{display:flex;gap:8px}button[type=submit]{margin:18px 0;background:#ad3016;color:white;font-size:19px}
 small{display:block;line-height:1.65}strong{user-select:all}
+#actions{margin-bottom:10px}#actions button{padding:11px 4px;font-size:14px;background:#fff4d9}
+#scan{margin:15px 0}details{margin-top:14px;border-top:1px solid #dfd5bf;padding-top:14px;text-align:left;font-size:14px;line-height:1.5}
+summary{cursor:pointer;font-weight:700;text-align:center}details p:last-child{margin-bottom:0}
+#status{font-size:14px;font-weight:600}#status:not(:empty){margin-bottom:8px}
 </style>
 <main>
 <b>16 DECEMBER 2026</b>
@@ -22,11 +26,24 @@ small{display:block;line-height:1.65}strong{user-select:all}
 <div><button type="button">₹50</button><button type="button">₹100</button><button type="button">₹200</button></div>
 <button type="submit">Pay with UPI ↗</button>
 </form>
+<div id="actions">
+<button type="button" id="save">Download QR ↓</button>
+<button type="button" id="copy">Copy UPI ID</button>
+</div>
+<aside id="status" role="status"></aside>
+<strong>dot123rahul-3@okicici</strong>
 <section id="scan" hidden>
 <b id="caption"></b>
 <canvas style="display:block;margin:8px auto;width:min(100%,228px);image-rendering:pixelated" aria-label="UPI payment QR code"></canvas>
 </section>
-<small>Verify the recipient and amount in your UPI app.<br>If payment fails, check your transaction status before paying manually using<br><strong>dot123rahul-3@okicici</strong></small>
+<small>Check the recipient and amount in your UPI app.</small>
+<details>
+<summary>Having trouble paying?</summary>
+<p><strong>Already tried paying?</strong> Check your transaction history first. If the payment is pending or you were debited, don’t pay again.</p>
+<p><strong>On this phone</strong> · Enter the amount and tap Download QR. Open your UPI scanner and choose the saved image from Gallery or Files if supported. You can also use a screenshot of the QR.</p>
+<p><strong>Pay manually</strong> · Tap Copy UPI ID, paste it into your app’s Pay to UPI ID field and enter the amount yourself.</p>
+<p>If the limit error continues, contact your bank or UPI app support.</p>
+</details>
 </main>
 <script>
 /* Copyright (c) 2009 Kazuhiko Arase
@@ -1502,9 +1519,34 @@ return require('./index')})();
 const field=document.querySelector('input');
 function validate(){field.setCustomValidity(Number(field.value)>0?'':'Enter an amount above ₹0')}
 function paymentLink(){
- return 'upi://pay?pa='+encodeURIComponent(document.querySelector('strong').textContent)+'&pn=Rahul%20Kumar&am='+Number(field.value).toFixed(2)+'&cu=INR&tn=Food%2016%20December';
+ return 'upi://pay?pa='+encodeURIComponent(upi.textContent)+'&pn=Rahul%20Kumar&am='+Number(field.value).toFixed(2)+'&cu=INR&tn=Food%2016%20December';
 }
+const notice=document.querySelector('#status');
+const upi=document.querySelector('main > strong');
+document.querySelector('#copy').onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText(upi.textContent);
+  notice.textContent='UPI ID copied';
+ }catch{
+  const range=document.createRange();
+  range.selectNodeContents(upi);
+  const selection=window.getSelection();
+  selection.removeAllRanges();selection.addRange(range);
+  notice.textContent='Press and hold the UPI ID below to copy it.';
+ }
+};
+document.querySelector('#save').onclick=()=>{
+ refresh();
+ if(!field.reportValidity())return;
+ if(document.querySelector('#scan').hidden){notice.textContent='QR unavailable. Copy the UPI ID instead.';return}
+ const link=document.createElement('a');
+ link.download='Rahul-UPI-INR-'+Number(field.value).toFixed(2)+'.png';
+ link.href=document.querySelector('canvas').toDataURL('image/png');
+ document.body.append(link);link.click();link.remove();
+ notice.textContent='Choose the saved QR from your UPI scanner’s gallery.';
+};
 function refresh(){
+ notice.textContent='';
  validate();
  const scan=document.querySelector('#scan');
  scan.hidden=true;
@@ -1523,7 +1565,7 @@ function refresh(){
 }
 field.oninput=refresh;
 window.addEventListener('pageshow',refresh);
-document.querySelectorAll('div button').forEach(b=>b.onclick=()=>{field.value=b.textContent.slice(1);refresh()});
+document.querySelectorAll('form div button').forEach(b=>b.onclick=()=>{field.value=b.textContent.slice(1);refresh()});
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();validate();if(!field.reportValidity())return;
  location.href=paymentLink();
