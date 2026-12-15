@@ -15,26 +15,41 @@ small{display:block;line-height:1.65}strong{user-select:all}
 #scan{margin:15px 0}details{margin-top:14px;border-top:1px solid #dfd5bf;padding-top:14px;text-align:left;font-size:14px;line-height:1.5}
 summary{cursor:pointer;font-weight:700;text-align:center}details p:last-child{margin-bottom:0}
 #status{font-size:14px;font-weight:600}#status:not(:empty){margin-bottom:8px}
+#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#apps button{font-size:14px;padding:12px 0;background:#fff}
+#copy{background:#ad3016;color:white;margin:14px 0 6px}
+#manual{width:19px;height:19px;margin:0;accent-color:#ad3016}
+.mode{display:flex;align-items:center;justify-content:center;gap:8px;margin:17px 0;font-size:15px}
+button[type=submit],#save{background:transparent;color:inherit;font-size:15px;margin:9px 0}
+#status{margin:8px 0}main{min-width:0;padding:20px 16px}
+@media(max-width:380px){#apps button{font-size:12px}body{padding:12px}}
+button:disabled,input:disabled{opacity:.45;cursor:default}
 </style>
 <main>
 <b>16 DECEMBER 2026</b>
-<section style="font-size:70px" aria-hidden="true">🍜</section>
+<section style="font-size:48px" aria-hidden="true">🍜</section>
 <h1>Feed Rahul</h1>
-<form>
+<form id="amountForm">
 <label for="amount">How much would you like to chip in?</label>
 <input id="amount" required inputmode="decimal" placeholder="₹0" pattern="[0-9]+([.][0-9]{1,2})?" title="Enter rupees with up to two decimal places" maxlength="10">
 <div><button type="button">₹50</button><button type="button">₹100</button><button type="button">₹200</button></div>
-<button type="submit">Pay with UPI ↗</button>
 </form>
-<div id="actions">
-<button type="button" id="save">Download QR ↓</button>
 <button type="button" id="copy">Copy UPI ID</button>
-</div>
-<aside id="status" role="status"></aside>
 <strong>dot123rahul-3@okicici</strong>
+<aside id="status" role="status"></aside>
+<label class="mode"><input type="checkbox" id="manual">Enter amount in the UPI app</label>
+<div id="apps">
+<button type="button" data-app="google">Google Pay</button>
+<button type="button" data-app="phonepe">PhonePe</button>
+<button type="button" data-app="paytm">Paytm</button>
+</div>
+<button type="submit" form="amountForm">Pay with any UPI app ↗</button>
+<small>If the app won’t open, copy the UPI ID above.</small>
+<button type="button" id="save">Download QR ↓</button>
 <section id="scan" hidden>
 <b id="caption"></b>
 <canvas style="display:block;margin:8px auto;width:min(100%,228px);image-rendering:pixelated" aria-label="UPI payment QR code"></canvas>
+
 </section>
 <small>Check the recipient and amount in your UPI app.</small>
 <details>
@@ -1517,10 +1532,30 @@ return require('./index')})();
 </script>
 <script>
 const field=document.querySelector('input');
-function validate(){field.setCustomValidity(Number(field.value)>0?'':'Enter an amount above ₹0')}
-function paymentLink(){
- return 'upi://pay?pa='+encodeURIComponent(upi.textContent)+'&pn=Rahul%20Kumar&am='+Number(field.value).toFixed(2)+'&cu=INR&tn=Food%2016%20December';
+function validate(){field.setCustomValidity(manual.checked||Number(field.value)>0?'':'Enter an amount above ₹0')}
+const manual=document.querySelector('#manual');
+function paymentLink(app='any'){
+ const params='pa='+encodeURIComponent(upi.textContent)+'&pn=Rahul%20Kumar'+
+  (manual.checked?'':'&am='+Number(field.value).toFixed(2))+'&cu=INR';
+ if(app==='any')return 'upi://pay?'+params;
+ if(/Android/i.test(navigator.userAgent)){
+  const pkg={google:'com.google.android.apps.nbu.paisa.user',phonepe:'com.phonepe.app',paytm:'net.one97.paytm'}[app];
+  return 'intent://pay?'+params+'#Intent;scheme=upi;package='+pkg+';end';
+ }
+ return {google:'gpay://upi/pay?',phonepe:'phonepe://pay?',paytm:'paytmmp://pay?'}[app]+params;
 }
+function launch(app){
+ validate();
+ if(!manual.checked&&!field.reportValidity())return;
+ notice.textContent='Check your payment history before retrying.';
+ location.href=paymentLink(app);
+}
+document.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>launch(b.dataset.app));
+manual.onchange=()=>{
+ field.disabled=manual.checked;
+ document.querySelectorAll('form div button').forEach(b=>b.disabled=manual.checked);
+ refresh();
+};
 const notice=document.querySelector('#status');
 const upi=document.querySelector('main > strong');
 document.querySelector('#copy').onclick=async()=>{
@@ -1540,7 +1575,7 @@ document.querySelector('#save').onclick=()=>{
  if(!field.reportValidity())return;
  if(document.querySelector('#scan').hidden){notice.textContent='QR unavailable. Copy the UPI ID instead.';return}
  const link=document.createElement('a');
- link.download='Rahul-UPI-INR-'+Number(field.value).toFixed(2)+'.png';
+ link.download=manual.checked?'Rahul-UPI.png':'Rahul-UPI-INR-'+Number(field.value).toFixed(2)+'.png';
  link.href=document.querySelector('canvas').toDataURL('image/png');
  document.body.append(link);link.click();link.remove();
  notice.textContent='Choose the saved QR from your UPI scanner’s gallery.';
@@ -1550,7 +1585,7 @@ function refresh(){
  validate();
  const scan=document.querySelector('#scan');
  scan.hidden=true;
- if(!field.validity.valid || typeof FoodQR==='undefined')return;
+ if((!manual.checked&&!field.validity.valid) || typeof FoodQR==='undefined')return;
  const qr=new FoodQR(0,0);
  qr.addData(paymentLink());qr.make();
  const canvas=scan.querySelector('canvas'),size=qr.getModuleCount();
@@ -1560,15 +1595,14 @@ function refresh(){
  ctx.fillStyle='black';
  for(let y=0;y<size;y++)for(let x=0;x<size;x++)
   if(qr.isDark(y,x))ctx.fillRect((x+4)*6,(y+4)*6,6,6);
- scan.querySelector('#caption').textContent='SCAN TO PAY ₹'+Number(field.value).toFixed(2);
+ scan.querySelector('#caption').textContent=manual.checked?'ENTER AMOUNT IN APP':'SCAN TO PAY ₹'+Number(field.value).toFixed(2);
  scan.hidden=false;
 }
 field.oninput=refresh;
 window.addEventListener('pageshow',refresh);
 document.querySelectorAll('form div button').forEach(b=>b.onclick=()=>{field.value=b.textContent.slice(1);refresh()});
 document.querySelector('form').onsubmit=e=>{
- e.preventDefault();validate();if(!field.reportValidity())return;
- location.href=paymentLink();
+ e.preventDefault();launch('any');
 };
 </script>
 </html>
